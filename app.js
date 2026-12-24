@@ -13,7 +13,7 @@ function parse(body) {
   // value of "- label...: value" in a section, '' when board.py left the line out
   const get = (sec, label) => (part[sec] || '').match(new RegExp('^- ' + label + '[^:\\n]*:[ ]*(.*)$', 'm'))?.[1].trim() || '';
   const dated = (s) => [...s.matchAll(/(\d\d)-(\d\d)(?: (\d\d:\d\d))? (.+?)(?= \/ \d\d-\d\d |$)/g)].map((m) => ({ day: `${+m[1]}.${+m[2]}`, hour: m[3] || '', title: m[4] }));
-  const N = '네이버', W = '워드프레스', C = 'AI 단톡방';
+  const N = '네이버', W = '워드프레스', D = '티스토리', C = 'AI 단톡방';
   return {
     at: at && new Date(`${at[1]}T${at[2]}:00+09:00`),
     alerts: [...(part['지금 볼 것'] || '').matchAll(/^- (🔴|🟡) (.+)$/gmu)].map((m) => ({ bad: m[1] === '🔴', text: m[2] })),
@@ -23,6 +23,7 @@ function parse(body) {
     until: get(N, '네이버 예약').match(/^(\d\d)-(\d\d) (\d\d:\d\d)까지/),
     watcher: get(N, '감시기'), claude: get(N, '클로드'),
     today: get(W, '오늘의 글').replace(/^(\S+ )/u, ''), booked: dated(get(W, '예약 글')), live: dated(get(W, '최근 공개')), n8n: get(W, 'n8n'),
+    wire: part[D] && { todo: get(D, '쓸 차례 글감'), stock: part[D].match(/완성 글 (\d+)편/)?.[1] ?? '-', watcher: get(D, '감시기'), prs: [...part[D].matchAll(/^\| (?!글 \||-)(.+?) \| (.+?) \|$/gm)].map((m) => ({ title: m[1], step: m[2] })) },
     muse: get(C, '뮤즈 페이지'), backup: get('PC 백업', '매일').match(/(\d{4}-\d\d-\d\d) (\d\d:\d\d)/),
     raw: body.split(/^---\s*$/m)[0].trim(),
   };
@@ -30,15 +31,18 @@ function parse(body) {
 
 const who = (s) => (/🔴/u.test(s) ? 'bad' : (s.match(/클로드|뮤즈|피클/) || [''])[0].replace('클로드', 'claude').replace('뮤즈', 'muse').replace('피클', 'pickle'));
 const rows = (list, none) => (list.length ? `<ul class="dated">${list.map((x) => `<li><time>${x.day}<small>${x.hour}</small></time><span>${esc(x.title)}</span></li>`).join('')}</ul>` : `<p class="none">${none}</p>`);
+const steps = (prs) => prs.length ? `<h3>작업 중</h3><ul>${prs.map((p) => `<li><span>${esc(p.title)}</span><span class="step ${who(p.step)}">${esc(p.step.replace(/🔴\s*/u, ''))}</span></li>`).join('')}</ul>` : '';
 const light = (name, text, bad = !/🟢/u.test(text)) => `<div><i class="dot ${bad ? 'bad' : ''}"></i><span>${name}<small>${esc(text.replace(/^[🟢🔴]\s*/u, '') || '모름')}</small></span></div>`;
 
 function html(b) {
   return (b.alerts.length ? `<section class="alert"><h2>확인할 일</h2><ul>${b.alerts.map((a) => `<li><i class="dot ${a.bad ? 'bad' : 'warn'}"></i><span>${esc(a.text)}</span></li>`).join('')}</ul></section>` : '') +
     `<section><h2>네이버</h2><div class="tiles"><div><b>${b.done}</b>오늘 완성</div><div><b>${b.prs.filter((p) => !p.title.startsWith('[규칙]')).length}</b>작업 중</div><div><b>${esc(b.left)}</b>예약 안 됨</div></div>
 <p class="plain">${b.until ? `예약은 <b>${+b.until[1]}월 ${+b.until[2]}일 ${b.until[3]}</b>까지 차 있습니다.` : '예약된 글이 기록에 없습니다.'}</p>
-${b.prs.length ? `<h3>작업 중</h3><ul>${b.prs.map((p) => `<li><span>${esc(p.title)}</span><span class="step ${who(p.step)}">${esc(p.step.replace(/🔴\s*/u, ''))}</span></li>`).join('')}</ul>` : ''}</section>
+${steps(b.prs)}</section>
 <section><h2>워드프레스</h2><h3>예약된 글</h3>${rows(b.booked, '예약된 글이 없습니다.')}<h3>최근 공개</h3>${rows(b.live, '읽지 못했습니다.')}<p class="plain"><b>저녁 7시 작업</b><br>${esc(b.today || '기록 없음')}</p></section>
-<section><h2>기계 상태</h2><div class="sys">${light('네이버 감시기', b.watcher)}${light('n8n', b.n8n)}${light('뮤즈 연결', b.muse)}${light('PC 백업', b.backup ? `${+b.backup[1].slice(5, 7)}.${+b.backup[1].slice(8)} ${b.backup[2]} 성공` : '', !b.backup)}</div>
+${b.wire ? `<section><h2>티스토리</h2><div class="tiles"><div><b>${b.wire.prs.length}</b>작업 중</div><div><b>${esc(b.wire.stock)}</b>발행 안 됨</div></div>
+<p class="plain"><b>쓸 차례</b><br>${esc(b.wire.todo || '없음')}</p>${steps(b.wire.prs)}</section>` : ''}
+<section><h2>기계 상태</h2><div class="sys">${light('네이버 감시기', b.watcher)}${b.wire ? light('티스토리 감시기', b.wire.watcher) : ''}${light('n8n', b.n8n)}${light('뮤즈 연결', b.muse)}${light('PC 백업', b.backup ? `${+b.backup[1].slice(5, 7)}.${+b.backup[1].slice(8)} ${b.backup[2]} 성공` : '', !b.backup)}</div>
 <p class="plain">클로드: ${esc(b.claude || '모름')}</p></section>
 <details><summary>원문 전체 보기</summary><pre>${esc(b.raw)}</pre></details>`;
 }
