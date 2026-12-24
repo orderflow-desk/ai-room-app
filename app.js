@@ -53,8 +53,15 @@ function head() { // runs often: the age must stay right even when nothing new a
 
 function login() {
   board = null; shown = ''; $('top').className = ''; $('state').textContent = '처음 한 번만'; $('time').textContent = '열쇠를 넣으면 다음부터 바로 열립니다';
-  main.innerHTML = '<section><label for="key">열쇠</label><input id="key" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="github_pat_로 시작하는 글자"><button id="enter">시작하기</button><p class="plain">열쇠는 이 휴대폰에만 저장됩니다.</p></section>';
-  $('enter').onclick = () => { const k = $('key').value.trim(); if (k) { localStorage.setItem(KEY, k); main.innerHTML = ''; $('state').textContent = '불러오는 중'; load(); } };
+  main.innerHTML = '<section><label for="key">열쇠</label><input id="key" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="github_pat_로 시작하는 글자"><button id="paste">복사한 열쇠 붙여넣기</button><button id="enter">시작하기</button><p class="plain">열쇠는 이 휴대폰에만 저장됩니다.</p></section>';
+  const say = (t) => { $('note').textContent = t; $('note').hidden = false; };
+  $('enter').onclick = () => {
+    const k = $('key').value.replace(/\s/g, ''); // a copied key can carry a line break
+    if (!/^(github_pat_|ghp_)\w{20,}$/.test(k)) return say(k ? `열쇠가 아닙니다(${k.length}글자). github_pat_로 시작하는 글자를 처음부터 끝까지 복사해 주세요.` : '열쇠 칸이 비어 있습니다.');
+    try { localStorage.setItem(KEY, k); } catch { return say('이 브라우저가 저장을 막고 있습니다. Safari의 개인정보 보호 창이면 일반 창에서 열어 주세요.'); }
+    main.innerHTML = ''; $('note').hidden = true; $('state').textContent = '불러오는 중'; load();
+  };
+  $('paste').onclick = async () => { try { $('key').value = await navigator.clipboard.readText(); $('enter').click(); } catch { say('붙여넣기가 막혔습니다. 열쇠 칸을 길게 눌러 붙여 넣어 주세요.'); } };
 }
 
 async function load() {
